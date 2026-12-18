@@ -18,6 +18,7 @@ function bn(n){return String(n).replace(/\d/g,function(d){return '০১২৩�
 function en(s){return String(s).replace(/[০-৯]/g,function(d){return '০১২৩৪৫৬৭৮৯'.indexOf(d)})}
 function hue(id){var h=0;for(var i=0;i<id.length;i++)h=(h*31+id.charCodeAt(i))%360;return h}
 var IC={
+ phone:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h4l2 5-2.500 1.500a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z"/></svg>',
  img:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-9 9"/></svg>',
  thumb:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2 10h4v11H2zM8 10l4-7c1.6 0 2.6 1.2 2.2 2.8L13.600 9H20a2 2 0 0 1 2 2.400l-1.500 8A2 2 0 0 1 18.500 21H8z"/></svg>',
  edit:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="18" height="18"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg>',
@@ -261,7 +262,7 @@ function thread(){
   else if(rec&&rec.chat===id)comp='<div class="recbar"><button class="ibtn plain" data-act="rec-cancel" aria-label="বাতিল">'+IC.trash+'</button><span class="rdot"></span><span id="rect">'+clock(Math.round((Date.now()-rec.start)/1000))+'</span><span class="rtxt">রেকর্ড হচ্ছে…</span><button class="ibtn" data-act="rec-send" aria-label="পাঠান">'+IC.send+'</button></div>';
   else comp='<form class="sendf" data-form="send"><button type="button" class="ibtn plain" id="micb" data-act="rec" aria-label="ভয়েস মেসেজ রেকর্ড করুন">'+IC.mic+'</button><button type="button" class="ibtn plain" data-act="attach" aria-label="ছবি পাঠান">'+IC.img+'</button><label for="msg" style="position:absolute;left:-9999px">মেসেজ লিখুন</label><input class="in" id="msg" autocomplete="off" placeholder="Aa" maxlength="500"><button type="submit" class="ibtn plain" id="sendb" hidden aria-label="পাঠান">'+IC.send+'</button><button type="button" class="ibtn plain" id="likeb" data-act="thumb" aria-label="লাইক পাঠান">'+IC.thumb+'</button></form><input type="file" id="img" accept="image/*" hidden>';
   el.innerHTML='<div class="th"><button class="ibtn plain back" data-act="backlist" aria-label="ফিরুন">'+IC.back+'</button><div class="phb" role="button" tabindex="0" data-act="viewprof" data-id="'+oid+'" style="display:flex;align-items:center;gap:10px;flex:1;min-width:0">'+avatar(p,'sm')+'<div class="grow"><b>'+esc(p.name)+'</b>'+(p.is_demo?' <span class="tag" style="color:var(--fg)">ডেমো</span>':'')+'<div class="meta">'+esc(p.area||'')+(p.ver?' · যাচাইকৃত':'')+'</div></div></div>'+
-   '<button class="ibtn plain" data-act="call" aria-label="ভিডিও কল">'+IC.video+'</button><button class="ibtn plain" data-act="more" aria-label="আরও">'+IC.more+'</button></div>'+
+   '<button class="ibtn plain" data-act="acall" aria-label="ভয়েস কল">'+IC.phone+'</button><button class="ibtn plain" data-act="call" aria-label="ভিডিও কল">'+IC.video+'</button><button class="ibtn plain" data-act="more" aria-label="আরও">'+IC.more+'</button></div>'+
    '<div class="msgs" id="msgs" role="log" aria-live="polite">'+(S.msgs.length?msgList(S.msgs,p):'<p class="note" style="text-align:center;margin:auto">প্রথম মেসেজটা লিখে কথা শুরু করুন।</p>')+'</div>'+comp;
   el.classList.toggle('full',window.innerWidth<=720);fitThread();
   var m=document.getElementById('msgs');m.scrollTop=m.scrollHeight;
@@ -476,22 +477,24 @@ function ensureSig(id){
   sig[id]=ch;
 }
 function sendSig(id,p){if(sig[id])sig[id].send({type:'broadcast',event:'sig',payload:p})}
-function getMedia(){
+var callKind='video';
+function getMedia(kind){
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return Promise.reject({message:'ক্যামেরা চালাতে HTTPS ঠিকানা লাগে।'});
-  return navigator.mediaDevices.getUserMedia({video:true,audio:true}).then(function(s){localStream=s}).catch(function(){throw {message:'ক্যামেরা বা মাইকের অনুমতি দেওয়া হয়নি।'}});
+  return navigator.mediaDevices.getUserMedia({video:kind!=='audio',audio:true}).then(function(s){localStream=s}).catch(function(){throw {message:kind==='audio'?'মাইকের অনুমতি দেওয়া হয়নি।':'ক্যামেরা বা মাইকের অনুমতি দেওয়া হয়নি।'}});
 }
 function showCallUI(text){
-  var d=document.getElementById('callui');
-  if(!d){d=document.createElement('div');d.id='callui';d.className='callui';
-    d.innerHTML='<video id="rv" autoplay playsinline></video><video id="lv" autoplay muted playsinline></video><div class="ctext" id="ctext" role="status"></div><div class="cbtns"><button class="btn sm" data-act="mute">মাইক বন্ধ</button><button class="btn sm" data-act="cam">ক্যামেরা বন্ধ</button><button class="btn sm warn" style="background:#fff" data-act="hang">কল কাটুন</button></div>';
+  var d=document.getElementById('callui'),au2=callKind==='audio';
+  if(!d){d=document.createElement('div');d.id='callui';d.className='callui'+(au2?' audio':'');
+    var op=S.users[otherOf(callChat)]||unknownUser(otherOf(callChat));
+    d.innerHTML=(au2?'<div class="acenter">'+avatar(op,'xxl')+'<div class="aname">'+esc(op.name)+'</div></div><audio id="ra" autoplay playsinline></audio>':'<video id="rv" autoplay playsinline></video><video id="lv" autoplay muted playsinline></video>')+'<div class="ctext" id="ctext" role="status"></div><div class="cbtns"><button class="btn sm" data-act="mute">মাইক বন্ধ</button>'+(au2?'':'<button class="btn sm" data-act="cam">ক্যামেরা বন্ধ</button>')+'<button class="btn sm warn" style="background:#fff" data-act="hang">কল কাটুন</button></div>';
     document.body.appendChild(d)}
-  document.getElementById('lv').srcObject=localStream;document.getElementById('ctext').textContent=text;
+  var lv=document.getElementById('lv');if(lv)lv.srcObject=localStream;document.getElementById('ctext').textContent=text;
 }
 function setCallText(t){var e=document.getElementById('ctext');if(e)e.textContent=t}
 function makePC(chat){
   pc=new RTCPeerConnection({iceServers:iceServers()});
   pc.onicecandidate=function(e){if(e.candidate)sendSig(chat,{type:'ice',callId:callId,from:S.uid,c:e.candidate.toJSON()})};
-  pc.ontrack=function(e){var rv=document.getElementById('rv');if(rv&&rv.srcObject!==e.streams[0]){rv.srcObject=e.streams[0];setCallText('সংযুক্ত')}};
+  pc.ontrack=function(e){var rv=document.getElementById(callKind==='audio'?'ra':'rv');if(rv&&rv.srcObject!==e.streams[0]){rv.srcObject=e.streams[0];setCallText('সংযুক্ত')}};
   pc.onconnectionstatechange=function(){if(pc&&pc.connectionState==='failed'){toast('সংযোগ হয়নি। দুজনের নেটওয়ার্ক আলাদা হলে TURN সার্ভার লাগতে পারে।');hangUp()}};
   localStream.getTracks().forEach(function(t){pc.addTrack(t,localStream)});
 }
@@ -506,21 +509,23 @@ function cleanupCall(){
 }
 function hangUp(){var c=callChat,i=callId;cleanupCall();if(c)sendSig(c,{type:'end',callId:i,from:S.uid})}
 function callErr(e){var c=callChat,i=callId;cleanupCall();if(c)sendSig(c,{type:'end',callId:i,from:S.uid});toast(serr(e))}
-function startCall(){
+function startCall(kind){
   var id=S.open;if(!id||pc)return;
-  if(!S.chats[id]){toast('আগে একটা মেসেজ পাঠান, তারপর ভিডিও কল করা যাবে।');return}
+  callKind=kind==='audio'?'audio':'video';
+  if(!S.chats[id]){toast('আগে একটা মেসেজ পাঠান, তারপর কল করা যাবে।');return}
   if(S.chats[id]&&(S.chats[id].blockedBy||[]).length){toast('এই চ্যাটে কল করা যাবে না।');return}
-  getMedia().then(function(){
+  getMedia(callKind).then(function(){
     role='caller';callId=String(Date.now());callChat=id;showCallUI('কল করা হচ্ছে…');makePC(id);
     return pc.createOffer();
   }).then(function(o){return pc.setLocalDescription(o)}).then(function(){
     ringT=setTimeout(function(){toast('কেউ ধরেননি');hangUp()},45000);
-    sendSig(id,{type:'offer',callId:callId,from:S.uid,at:Date.now(),sdp:{type:pc.localDescription.type,sdp:pc.localDescription.sdp}});
+    sendSig(id,{type:'offer',callId:callId,from:S.uid,kind:callKind,at:Date.now(),sdp:{type:pc.localDescription.type,sdp:pc.localDescription.sdp}});
   }).catch(callErr);
 }
 function acceptCall(id){
   var o=offers[id];mclose();if(!o)return;
-  getMedia().then(function(){
+  callKind=o.kind==='audio'?'audio':'video';
+  getMedia(callKind).then(function(){
     role='callee';callId=o.callId;callChat=id;showCallUI('সংযুক্ত হচ্ছে…');makePC(id);
     pendingIce=earlyIce.filter(function(x){return x.callId===o.callId}).map(function(x){return x.c});earlyIce=[];
     return pc.setRemoteDescription(o.sdp);
@@ -535,7 +540,7 @@ function onSig(id,p){
     if(pc||Date.now()-p.at>60000||shownCalls[p.callId])return;
     shownCalls[p.callId]=1;offers[id]=p;
     var u=S.users[otherOf(id)]||{name:'কেউ'};
-    modal('<h2 id="mt" style="font-size:22px">'+esc(u.name)+' ভিডিও কল করছেন</h2><div class="row" style="flex-wrap:wrap"><button class="btn" data-act="accept" data-id="'+id+'">ধরুন</button><button class="btn warn" data-act="decline" data-id="'+id+'">কাটুন</button></div>');
+    modal('<h2 id="mt" style="font-size:22px">'+esc(u.name)+(p.kind==='audio'?' ভয়েস কল করছেন':' ভিডিও কল করছেন')+'</h2><div class="row" style="flex-wrap:wrap"><button class="btn" data-act="accept" data-id="'+id+'">ধরুন</button><button class="btn warn" data-act="decline" data-id="'+id+'">কাটুন</button></div>');
     m.setAttribute('data-call',p.callId);
     return;
   }
@@ -570,7 +575,8 @@ document.addEventListener('click',function(e){
   if(a==='pickcover'){mclose();var ci=document.getElementById('cv2');if(ci)ci.click();return}
   if(a==='viewprof'){S.pv=id;render();window.scrollTo(0,0);loadShared(id);loadFriends();return}
   if(a==='pvback'){S.pv=null;render();return}
-  if(a==='call'){startCall();return}
+  if(a==='call'){startCall('video');return}
+  if(a==='acall'){startCall('audio');return}
   if(a==='more'){var oid=otherOf(S.open);modal('<h2 id="mt" style="font-size:22px">আরও</h2><div class="opts" style="gap:8px"><button class="btn ghost" data-act="report" data-id="'+oid+'">রিপোর্ট করুন</button><button class="btn warn" data-act="block" data-id="'+oid+'">ব্লক করুন</button><button class="btn ghost" data-act="mcancel">বন্ধ করুন</button></div>');return}
   if(a==='thumb'){sendMsg('👍');return}
   if(a==='attach'){var fi=document.getElementById('img');if(fi)fi.click();return}
