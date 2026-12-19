@@ -614,7 +614,7 @@ document.addEventListener('submit',function(e){
     var pfi=document.getElementById('pf'),file=pfi&&pfi.files[0];
     if(file&&file.size>15*1024*1024){err.textContent='ছবি অনেক বড়।';return}
     var go=document.getElementById('go');go.disabled=true;
-    (file?uploadPhoto(file):Promise.resolve(null)).then(function(url){if(url)row.photo=url;return q(sb.from('profiles').insert(row))}).then(function(){return q(sb.from('private_info').upsert({id:S.uid,phone:S.phone||''}))}).then(function(){S.me=Object.assign({ver:false},row);S.users[S.uid]=S.me;enterApp()}).catch(function(x){go.disabled=false;err.textContent=serr(x)});
+    (file?uploadPhoto(file):Promise.resolve(null)).then(function(url){if(url)row.photo=url;return q(sb.from('profiles').insert(row))}).then(function(){return q(sb.from('private_info').upsert({id:S.uid,phone:S.phone||''})).catch(function(){})}).then(function(){S.me=Object.assign({ver:false},row);S.users[S.uid]=S.me;enterApp()}).catch(function(x){go.disabled=false;if(x&&x.code==='23505'){loadMe();return}err.textContent=serr(x)});
     return;
   }
   if(k==='editp'){
