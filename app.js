@@ -476,6 +476,81 @@ IC.min='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width=
 IC.share='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 14V8m-3 3 3-3 3 3M8 21h8"/></svg>';
 IC.hang=IC.phone.replace('<svg ','<svg style="transform:rotate(135deg)" ');
 function cpb(act,ic,lb,cls){return '<button class="cpb '+(cls||'')+'" data-act="'+act+'"><i>'+ic+'</i><span>'+lb+'</span></button>'}
+function showCallUI(text){
+  var d=document.getElementById('callui');
+  if(!d){
+    var op=S.users[otherOf(callChat)]||unknownUser(otherOf(callChat)),au2=callKind==='audio',ds=!(navigator.mediaDevices&&navigator.mediaDevices.getDisplayMedia)||au2;
+    d=document.createElement('div');d.id='callui';d.className='callui'+(au2?' audio':'');
+    d.innerHTML=(au2?'<audio id="ra" autoplay playsinline></audio>':'<video id="rv" autoplay playsinline></video><video id="lv" autoplay muted playsinline></video>')+
+     '<div class="ch"><button class="cb0" data-act="cmin" aria-label="ছোট করুন">'+IC.min+'</button><div class="ct1"><b>'+esc(op.name)+'</b><span id="ctext" role="status"></span></div></div>'+
+     (au2?'<div class="cav">'+avatar(op,'xxl')+'</div>':'')+
+     '<div class="cpanel">'+cpb('cspk',IC.spk,'স্পিকার')+cpb('cvid',IC.video,'ভিডিও',au2?'dim':'')+cpb('cmute',IC.mic,'মিউট')+cpb('cmin',IC.chat,'চ্যাট')+cpb('cshare',IC.share,'শেয়ার',ds?'dim':'')+cpb('hang',IC.hang,'কাটুন','end')+'</div>';
+    document.body.appendChild(d);
+  }
+  var lv=document.getElementById('lv');if(lv)lv.srcObject=localStream;setCallText(text);
+}
+function startTimer(){if(tmr)return;var s=Date.now();setCallText(clock(0));tmr=setInterval(function(){setCallText(clock(Math.round((Date.now()-s)/1000)))},1000)}
+function waitIce(){return new Promise(function(r){if(!pc||pc.iceGatheringState==='complete')return r();var t=setTimeout(r,2500);pc.addEventListener('icegatheringstatechange',function(){if(pc&&pc.iceGatheringState==='complete'){clearTimeout(t);r()}})})}
+function saveCall(id){
+  var o=pc.localDescription;
+  q(sb.from('calls').insert({id:callId,chat_id:id,caller:S.uid,callee:otherOf(id),kind:callKind,offer:{type:o.type,sdp:o.sdp}})).then(function(){return sb.functions.invoke('send-call-push',{body:{call_id:callId}})}).catch(function(e){try{console.error(e)}catch(x){}});
+}
+function checkRinging(){
+  if(!S.uid||pc||document.getElementById('ringui'))return;
+  q(sb.from('calls').select('*').eq('callee',S.uid).eq('status','ringing').gt('created_at',new Date(Date.now()-55000).toISOString()).order('created_at',{ascending:false}).limit(1)).then(function(r){
+    var c=(r.data||[])[0];if(!c||!c.offer)return;
+    getUser(c.caller).then(function(){onSig(c.chat_id,{type:'offer',callId:c.id,from:c.caller,kind:c.kind,at:Date.parse(c.created_at),sdp:c.offer})});
+  }).catch(function(){});
+}
+document.addEventListener('visibilitychange',function(){if(!document.hidden&&S.step==='app')checkRinging()});
+function startRing(){
+  if(ringA)return;
+  try{var C=window.AudioContext||window.webkitAudioContext,c=new C(),g=c.createGain();g.gain.value=.15;g.connect(c.destination);var on=function(){var o=c.createOscillator();o.frequency.value=440;o.connect(g);o.start();o.stop(c.currentTime+.4)};on();ringA={c:c,t:setInterval(on,1800)}}catch(e){ringA={t:0}}
+  try{if(navigator.vibrate){navigator.vibrate([400,300,400]);ringV=setInterval(function(){navigator.vibrate([400,300,400])},2200)}}catch(e){}
+}
+function stopRing(){
+  if(ringA){clearInterval(ringA.t);try{ringA.c.close()}catch(e){}ringA=null}
+  clearInterval(ringV);clearTimeout(ringTo);try{navigator.vibrate&&navigator.vibrate(0)}catch(e){}
+}
+function endRing(){var d=document.getElementById('ringui');if(d)d.remove();stopRing()}
+function ringUI(id,o){
+  endRing();
+  var u=S.users[otherOf(id)]||unknownUser(otherOf(id)),d=document.createElement('div');
+  d.id='ringui';d.className='callui ring';d.setAttribute('data-call',o.callId);
+  d.innerHTML='<div class="rn"><b>'+esc(u.name)+'</b><span>কথা '+(o.kind==='audio'?'ভয়েস':'ভিডিও')+' কল</span></div><div class="cav">'+avatar(u,'xxl')+'</div>'+
+   '<div class="ract"><div class="ra1"><button class="rbtn red" data-act="decline" data-id="'+id+'" aria-label="কাটুন">'+IC.hang+'</button><span>কাটুন</span></div>'+
+   '<div class="ra1"><button class="rbtn grn" id="swp" data-act="accept" data-id="'+id+'" aria-label="ধরুন">'+IC.phone+'</button><span>ওপরে টেনে ধরুন</span></div>'+
+   '<div class="ra1"><button class="rbtn gry" data-act="ringmsg" data-id="'+id+'" aria-label="মেসেজ">'+IC.chat+'</button><span>মেসেজ</span></div></div>';
+  document.body.appendChild(d);startRing();ringTo=setTimeout(endRing,50000);
+  var b=document.getElementById('swp'),y0=null,dy=0;
+  b.addEventListener('pointerdown',function(e){y0=e.clientY;dy=0;try{b.setPointerCapture(e.pointerId)}catch(x){}b.style.animation='none'});
+  b.addEventListener('pointermove',function(e){if(y0===null)return;dy=Math.min(0,e.clientY-y0);b.style.transform='translateY('+dy+'px)'});
+  b.addEventListener('pointerup',function(){if(y0===null)return;var up=dy<-80;y0=null;b.style.transform='';b.style.animation='';if(up){b.removeAttribute('data-act');acceptCall(id)}});
+}
+function b64u(s){var p='='.repeat((4-s.length%4)%4),r=atob((s+p).replace(/-/g,'+').replace(/_/g,'/')),o=new Uint8Array(r.length);for(var i=0;i<r.length;i++)o[i]=r.charCodeAt(i);return o}
+function pushOn(quiet){
+  if(!('serviceWorker' in navigator)||!('PushManager' in window)||!window.Notification){if(!quiet)toast('এই ব্রাউজারে নোটিফিকেশন চলবে না। Chrome ব্যবহার করুন (আইফোনে আগে "Add to Home Screen")।');return}
+  Notification.requestPermission().then(function(p){if(p!=='granted')throw {message:'নোটিফিকেশনের অনুমতি দেওয়া হয়নি।'};return navigator.serviceWorker.ready})
+  .then(function(reg){return reg.pushManager.getSubscription().then(function(s){return s||reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(CFG.vapidPublicKey)})})})
+  .then(function(s){var j=s.toJSON();return q(sb.from('push_subs').upsert({endpoint:j.endpoint,user_id:S.uid,p256dh:j.keys.p256dh,auth:j.keys.auth}))})
+  .then(function(){if(!quiet){toast('কল নোটিফিকেশন চালু হয়েছে');render()}}).catch(function(e){if(!quiet)fail(e)});
+}
+function pushBar(){if(!window.Notification||!('serviceWorker' in navigator)||Notification.permission!=='default')return '';return '<div class="demo" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span style="flex:1 1 200px">অ্যাপ বন্ধ থাকলেও কল পেতে নোটিফিকেশন চালু করুন।</span><button class="btn sm" data-act="pushon">চালু করুন</button></div>'}
+
+var pc=null,localStream=null,callId=null,callChat=null,role=null,pendingIce=[],ringT=null;
+function iceServers(){var a=[{urls:'stun:stun.l.google.com:19302'}];if(CFG.turn&&CFG.turn.urls)a.push(CFG.turn);return a}
+function ensureSig(id){
+  if(sig[id])return;
+  var ch=sb.channel('sig-'+id,{config:{broadcast:{self:false}}});
+  ch.on('broadcast',{event:'sig'},function(m){onSig(id,m.payload)}).subscribe();
+  sig[id]=ch;
+}
+function sendSig(id,p){if(sig[id])sig[id].send({type:'broadcast',event:'sig',payload:p})}
+var callKind='video';
+function getMedia(kind){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return Promise.reject({message:'ক্যামেরা চালাতে HTTPS ঠিকানা লাগে।'});
+  return navigator.mediaDevices.getUserMedia({video:kind!=='audio',audio:true}).then(function(s){localStream=s}).catch(function(){throw {message:kind==='audio'?'মাইকের অনুমতি দেওয়া হয়নি।':'ক্যামেরা বা মাইকের অনুমতি দেওয়া হয়নি।'}});
+}
 function setCallText(t){var e=document.getElementById('ctext');if(e)e.textContent=t}
 function makePC(chat){
   pc=new RTCPeerConnection({iceServers:iceServers()});
@@ -582,8 +657,6 @@ document.addEventListener('click',function(e){
   if(a==='ringmsg'){var o2=offers[id];endRing();if(o2)sendSig(id,{type:'decline',callId:o2.callId,from:S.uid});S.open=id;S.tab='chats';render();return}
   if(a==='pcall'){var chid=cid(S.uid,id);if(!S.chats[chid]){toast('আগে একটা মেসেজ পাঠান, তারপর কল করা যাবে।');return}S.pv=null;S.open=chid;S.tab='chats';render();startCall(t.getAttribute('data-k'));return}
   if(a==='hang'){hangUp();return}
-  if(a==='mute'){if(localStream){var on=localStream.getAudioTracks().some(function(x){return x.enabled});localStream.getAudioTracks().forEach(function(x){x.enabled=!on});t.textContent=on?'মাইক চালু':'মাইক বন্ধ'}return}
-  if(a==='cam'){if(localStream){var on2=localStream.getVideoTracks().some(function(x){return x.enabled});localStream.getVideoTracks().forEach(function(x){x.enabled=!on2});t.textContent=on2?'ক্যামেরা চালু':'ক্যামেরা বন্ধ'}return}
   if(a==='accept'){acceptCall(id);return}
   if(a==='decline'){var o=offers[id];endRing();if(o){sendSig(id,{type:'decline',callId:o.callId,from:S.uid});sb.from('calls').update({status:'declined'}).eq('id',o.callId).then(function(){})}return}
   if(a==='delacc'){modal('<h2 id="mt" style="font-size:22px">অ্যাকাউন্ট মুছে ফেলবেন?</h2><p>আপনার প্রোফাইল মুছে যাবে এবং আর ফিরে পাওয়া যাবে না।</p><div class="row" style="flex-wrap:wrap"><button class="btn warn" data-act="dodel">মুছে ফেলুন</button><button class="btn ghost" data-act="mcancel">বাতিল</button></div>');return}
