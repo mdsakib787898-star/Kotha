@@ -51,7 +51,7 @@ function avatar(p,cls){return '<div class="av '+(cls||'')+'" aria-hidden="true">
 function resizeImg(file,max){return new Promise(function(res,rej){var img=new Image(),u=URL.createObjectURL(file);img.onload=function(){var r=Math.min(1,max/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*r);c.height=Math.round(img.height*r);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(function(b){b?res(b):rej({message:'ছবি পড়া যায়নি।'})},'image/jpeg',0.82)};img.onerror=function(){rej({message:'ছবিটি খোলা যায়নি।'})};img.src=u})}
 function uid2(){return (window.crypto&&crypto.randomUUID)?crypto.randomUUID():String(Date.now())+Math.random().toString(16).slice(2)}
 function uploadImg(file,max,name){
-  return resizeImg(file,max).then(function(b){var path=S.uid+'/'+name+'.jpg';return q(sb.storage.from('avatars').upload(path,b,{upsert:true,contentType:'image/jpeg'})).then(function(){return sb.storage.from('avatars').getPublicUrl(path).data.publicUrl+'?v='+Date.now()})});
+  return (name==='avatar'?cropImg(file,512,512):name==='cover'?cropImg(file,1200,600):resizeImg(file,max)).then(function(b){var path=S.uid+'/'+name+'.jpg';return q(sb.storage.from('avatars').upload(path,b,{upsert:true,contentType:'image/jpeg'})).then(function(){return sb.storage.from('avatars').getPublicUrl(path).data.publicUrl+'?v='+Date.now()})});
 }
 function uploadPhoto(file){return uploadImg(file,400,'avatar')}
 function uploadMedia(chat,blob,ext,ct){
@@ -235,6 +235,7 @@ function ensureMsgs(){
 }
 function bubbleBody(m){
   if(m.kind==='image')return '<img class="mimg" src="'+esc(m.url)+'" alt="পাঠানো ছবি" data-act="viewimg" data-src="'+esc(m.url)+'" loading="lazy">';
+  if(m.kind==='call'){var cp=(m.x||'audio:ok').split(':'),cv=cp[0]==='video',ck=cp[1]==='ok';return '<div class="callmsg'+(ck?'':' miss')+'"><span class="cic">'+(cv?IC.video:IC.phone)+'</span><span><b>'+(ck?(cv?'ভিডিও কল':'ভয়েস কল'):'মিসড '+(cv?'ভিডিও':'ভয়েস')+' কল')+'</b><small>'+(ck?durTxt(m.dur):(m.from===S.uid?'ধরেননি':'ধরা হয়নি'))+'</small></span></div>'}
   if(m.kind==='voice')return '<div class="voice"><button class="pl" data-act="play" data-id="'+m.id+'" data-src="'+esc(m.url)+'" data-dur="'+(m.dur||0)+'" aria-label="ভয়েস চালান">'+(auId===String(m.id)&&au&&!au.paused?IC.pause:IC.play)+'</button><div class="vbar"><i id="vb'+m.id+'"></i></div><span class="vd">'+clock(m.dur||0)+'</span></div>';
   return esc(m.x);
 }
@@ -245,7 +246,7 @@ function msgList(list,p){
     if(!pr||t-ms(pr.t)>SEP)out+='<div class="tsep">'+fmt(new Date(m.t))+'</div>';
     var g1=pr&&pr.from===m.from&&t-ms(pr.t)<=GAP&&!(t-ms(pr.t)>SEP),g2=nx&&nx.from===m.from&&ms(nx.t)-t<=GAP;
     var mine=m.from===S.uid,big=m.kind==='text'&&/^(\p{Extended_Pictographic}|\s)+$/u.test(m.x||'')&&(m.x||'').length<=8;
-    var cls='m '+(mine?'me':'them')+(g1?' g1':'')+(g2?' g2':'')+(m.kind==='image'?' img':'')+(big?' big':'');
+    var cls='m '+(mine?'me':'them')+(g1?' g1':'')+(g2?' g2':'')+(m.kind==='image'?' img':'')+(m.kind==='call'?' callb':'')+(big?' big':'');
     out+='<div class="mr '+(mine?'me':'them')+(g1?' g1':'')+'">'+(mine?'':'<span class="mav">'+(g2?'':avatar(p,'xs'))+'</span>')+'<div class="'+cls+'" title="'+fmt(new Date(m.t))+'">'+bubbleBody(m)+'</div></div>';
   });
   return out;
@@ -470,11 +471,29 @@ function doBlock(pid){
 
 /* ---------- ভিডিও কল (সংযোগের খবর Supabase Realtime দিয়ে) ---------- */
 var shownCalls={},offers={},earlyIce=[];
-var accepting=0,tmr=null,ringA=null,ringV=null,ringTo=null;
+var accepting=0,connAt=0,spkOn=false,callLog=null,tmr=null,ringA=null,ringV=null,ringTo=null;
 IC.spk='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9zM16.500 8.500a5 5 0 0 1 0 7M19 6a8.500 8.500 0 0 1 0 12"/></svg>';
 IC.min='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>';
 IC.share='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 14V8m-3 3 3-3 3 3M8 21h8"/></svg>';
 IC.hang=IC.phone.replace('<svg ','<svg style="transform:rotate(135deg)" ');
+IC.micoff='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path d="M4 3.500l16 17" stroke="#e5173f" stroke-width="2.600"/></svg>';
+function durTxt(s){s=s||0;if(s<60)return bn(s)+' সেকেন্ড';var m=Math.floor(s/60),r=s%60;return bn(m)+' মিনিট'+(r?' '+bn(r)+' সেকেন্ড':'')}
+function setSpeaker(on){
+  var el=document.getElementById('ra')||document.getElementById('rv');
+  if(!el||!el.setSinkId||!navigator.mediaDevices||!navigator.mediaDevices.enumerateDevices)return Promise.resolve(false);
+  return navigator.mediaDevices.enumerateDevices().then(function(ds){
+    var o=ds.filter(function(d){return d.kind==='audiooutput'});
+    var w=o.filter(function(d){return on?/speaker/i.test(d.label)&&!/ear/i.test(d.label):/earpiece|handset|receiver/i.test(d.label)})[0];
+    if(!w&&!on)w=o.filter(function(d){return d.deviceId==='default'})[0];
+    return w?el.setSinkId(w.deviceId).then(function(){return true}):false;
+  }).catch(function(){return false});
+}
+function logCall(){
+  var L=callLog;callLog=null;if(!L)return;
+  var sec=connAt?Math.max(1,Math.round((Date.now()-connAt)/1000)):0;
+  q(sb.from('messages').insert({chat_id:L.chat,sender:S.uid,kind:'call',body:L.kind+':'+(sec?'ok':'missed'),duration:sec}).select().single()).then(function(r){if(r.data&&S.open===L.chat)addMsg(mm(r.data))}).catch(function(){});
+}
+function cropImg(file,W,H){return new Promise(function(res,rej){var img=new Image(),u=URL.createObjectURL(file);img.onload=function(){var c=document.createElement('canvas');c.width=W;c.height=H;var r=Math.max(W/img.width,H/img.height),w=img.width*r,h=img.height*r;c.getContext('2d').drawImage(img,(W-w)/2,(H-h)/2,w,h);URL.revokeObjectURL(u);c.toBlob(function(b){b?res(b):rej({message:'ছবি পড়া যায়নি।'})},'image/jpeg',.88)};img.onerror=function(){URL.revokeObjectURL(u);rej({message:'এই ছবি খোলা যায়নি।'})};img.src=u})}
 function cpb(act,ic,lb,cls){return '<button class="cpb '+(cls||'')+'" data-act="'+act+'"><i>'+ic+'</i><span>'+lb+'</span></button>'}
 function showCallUI(text){
   var d=document.getElementById('callui');
@@ -484,15 +503,15 @@ function showCallUI(text){
     d.innerHTML=(au2?'<audio id="ra" autoplay playsinline></audio>':'<video id="rv" autoplay playsinline></video><video id="lv" autoplay muted playsinline></video>')+
      '<div class="ch"><button class="cb0" data-act="cmin" aria-label="ছোট করুন">'+IC.min+'</button><div class="ct1"><b>'+esc(op.name)+'</b><span id="ctext" role="status"></span></div></div>'+
      (au2?'<div class="cav">'+avatar(op,'xxl')+'</div>':'')+
-     '<div class="cpanel">'+cpb('cspk',IC.spk,'স্পিকার')+cpb('cvid',IC.video,'ভিডিও',au2?'dim':'')+cpb('cmute',IC.mic,'মিউট')+cpb('cmin',IC.chat,'চ্যাট')+cpb('cshare',IC.share,'শেয়ার',ds?'dim':'')+cpb('hang',IC.hang,'কাটুন','end')+'</div>';
+     '<div class="cpanel">'+cpb('cspk',IC.spk,'স্পিকার',au2?'':'sel')+cpb('cvid',IC.video,'ভিডিও',au2?'dim':'')+cpb('cmute',IC.mic,'মিউট')+cpb('cmin',IC.chat,'চ্যাট')+cpb('cshare',IC.share,'শেয়ার',ds?'dim':'')+cpb('hang',IC.hang,'কাটুন','end')+'</div>';
     document.body.appendChild(d);
   }
   var lv=document.getElementById('lv');if(lv)lv.srcObject=localStream;setCallText(text);
 }
-function startTimer(){if(tmr)return;var s=Date.now();setCallText(clock(0));tmr=setInterval(function(){setCallText(clock(Math.round((Date.now()-s)/1000)))},1000)}
+function startTimer(){if(tmr)return;var s=Date.now();connAt=s;spkOn=callKind==='video';setSpeaker(spkOn);setCallText(clock(0));tmr=setInterval(function(){setCallText(clock(Math.round((Date.now()-s)/1000)))},1000)}
 function waitIce(){return new Promise(function(r){if(!pc||pc.iceGatheringState==='complete')return r();var t=setTimeout(r,2500);pc.addEventListener('icegatheringstatechange',function(){if(pc&&pc.iceGatheringState==='complete'){clearTimeout(t);r()}})})}
 function saveCall(id){
-  var o=pc.localDescription;
+  var o=pc.localDescription;callLog={id:callId,chat:id,kind:callKind};
   q(sb.from('calls').insert({id:callId,chat_id:id,caller:S.uid,callee:otherOf(id),kind:callKind,offer:{type:o.type,sdp:o.sdp}})).then(function(){return sb.functions.invoke('send-call-push',{body:{call_id:callId}})}).catch(function(e){try{console.error(e)}catch(x){}});
 }
 function checkRinging(){
@@ -562,7 +581,7 @@ function makePC(chat){
 function addIce(c){if(pc&&pc.remoteDescription&&pc.remoteDescription.type)pc.addIceCandidate(new RTCIceCandidate(c)).catch(function(){});else pendingIce.push(c)}
 function flushIce(){var a=pendingIce;pendingIce=[];a.forEach(addIce)}
 function cleanupCall(){
-  clearTimeout(ringT);clearInterval(tmr);tmr=null;accepting=0;
+  clearTimeout(ringT);if(role==='caller')logCall();clearInterval(tmr);tmr=null;accepting=0;connAt=0;spkOn=false;
   if(pc){try{pc.close()}catch(e){}pc=null}
   if(localStream){localStream.getTracks().forEach(function(t){t.stop()});localStream=null}
   var d=document.getElementById('callui');if(d)d.remove();
@@ -647,9 +666,9 @@ document.addEventListener('click',function(e){
   if(a==='viewimg'){modal('<h2 id="mt" style="position:absolute;left:-9999px">ছবি</h2><img class="fullimg" src="'+esc(t.getAttribute('data-src'))+'" alt="পাঠানো ছবি"><button class="btn ghost" data-act="mcancel">বন্ধ করুন</button>');return}
   if(a==='pushon'){pushOn();return}
   if(a==='cmin'){var cu=document.getElementById('callui');if(cu)cu.classList.toggle('min');return}
-  if(a==='cmute'){if(localStream){var mo=localStream.getAudioTracks().some(function(x){return x.enabled});localStream.getAudioTracks().forEach(function(x){x.enabled=!mo});t.classList.toggle('sel',mo)}return}
+  if(a==='cmute'){if(localStream){var mo=localStream.getAudioTracks().some(function(x){return x.enabled});localStream.getAudioTracks().forEach(function(x){x.enabled=!mo});t.classList.toggle('sel',mo);var ti=t.querySelector('i');if(ti)ti.innerHTML=mo?IC.micoff:IC.mic}return}
+  if(a==='cspk'){var want=!spkOn;setSpeaker(want).then(function(ok){if(!ok){toast('এই ফোনের ব্রাউজারে স্পিকার বদলানো গেল না। ফোনের ভলিউম প্যানেল থেকে বদলান।');return}spkOn=want;t.classList.toggle('sel',spkOn)})}
   if(a==='cvid'){var vt=localStream&&localStream.getVideoTracks();if(!vt||!vt.length){toast('ভিডিওতে যেতে কল কেটে ভিডিও কল করুন।');return}var vo=vt.some(function(x){return x.enabled});vt.forEach(function(x){x.enabled=!vo});t.classList.toggle('sel',vo);return}
-  if(a==='cspk'){var ra=document.getElementById('ra')||document.getElementById('rv');if(ra){ra.muted=!ra.muted;t.classList.toggle('sel',ra.muted)}return}
   if(a==='cshare'){
     var sdr=pc&&pc.getSenders().filter(function(s){return s.track&&s.track.kind==='video'})[0];
     if(!sdr||!navigator.mediaDevices.getDisplayMedia){toast('এই ফোনের ব্রাউজারে স্ক্রিন শেয়ার চলে না।');return}

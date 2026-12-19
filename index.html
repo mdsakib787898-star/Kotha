@@ -282,6 +282,15 @@ body.inchat .wrap{padding:0}
 .th .ibtn.plain[data-act="acall"],.th .ibtn.plain[data-act="call"]{background:var(--accent);color:var(--accent-ink);width:40px;height:40px}
 .th .ibtn.plain svg{width:20px;height:20px}
 @media (prefers-reduced-motion: reduce){.rbtn.grn{animation:none}}
+
+/* কল হিস্টোরি (মেসেঞ্জারের মতো) */
+.m.callb{background:var(--surface)!important;color:var(--fg)!important;border:1px solid var(--line);box-shadow:none}
+.callmsg{display:flex;align-items:center;gap:10px;min-width:150px}
+.callmsg .cic{width:38px;height:38px;border-radius:50%;background:var(--line);display:flex;align-items:center;justify-content:center;flex:none}
+.callmsg .cic svg{width:19px;height:19px}
+.callmsg b{display:block;font-size:15px}.callmsg small{display:block;color:var(--muted);font-size:13px}
+.callmsg.miss b,.callmsg.miss small{color:#e5173f}.callmsg.miss .cic{background:#e5173f;color:#fff}
+.citem .last.miss{color:#e5173f}
 </style>
 </head>
 <body>
