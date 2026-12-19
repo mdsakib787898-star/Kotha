@@ -9,7 +9,7 @@ var GF=CFG.girlsFirst===true;
 var S={pv:null,pvShared:{},fr:[],all:[],step:'boot',phone:'',uid:null,me:null,tab:'find',f:{min:18,max:60,area:'',int:''},open:null,chats:{},msgs:[],msgsFor:null,found:[],foundLoaded:false,blocked:{},likes:{},users:{}};
 var app=document.getElementById('app');
 var rec=null,au=null,auId=null,chFr=null;
-var sb,chChats=null,msgCh=null,sig={},chT=null;
+var sb,chCalls=null,chChats=null,msgCh=null,sig={},chT=null;
 var READ={};
 try{READ=JSON.parse(localStorage.getItem('kotha_read')||'{}')}catch(e){}
 
@@ -149,7 +149,7 @@ function findView(){
   var ar='<option value="">সব এলাকা</option>'+AREAS.map(function(x){return '<option'+(f.area===x?' selected':'')+'>'+x+'</option>'}).join('');
   var it='<option value="">সব আগ্রহ</option>'+INTS.map(function(x){return '<option'+(f.int===x?' selected':'')+'>'+x+'</option>'}).join('');
   var rule=(GF&&S.me.g==='m')?'<p class="note" style="margin-bottom:16px">মেয়েদের নিরাপত্তার জন্য মেয়েরা আগে মেসেজ করলে তবেই কথা শুরু হয়। আপনি প্রোফাইল পছন্দ করে রাখতে পারেন।</p>':'';
-  return '<div class="sec"><h1 style="font-size:30px">'+(S.me.g==='m'?'মেয়েদের প্রোফাইল':'ছেলেদের প্রোফাইল')+'</h1>'+rule+
+  return pushBar()+'<div class="sec"><h1 style="font-size:30px">'+(S.me.g==='m'?'মেয়েদের প্রোফাইল':'ছেলেদের প্রোফাইল')+'</h1>'+rule+
   '<div class="filters"><div class="field"><label for="fmin">বয়স (থেকে)</label><input class="in" id="fmin" type="number" min="18" max="70" value="'+f.min+'"></div>'+
   '<div class="field"><label for="fmax">বয়স (পর্যন্ত)</label><input class="in" id="fmax" type="number" min="18" max="70" value="'+f.max+'"></div>'+
   '<div class="field"><label for="far">এলাকা</label><select class="in" id="far">'+ar+'</select></div>'+
@@ -310,7 +310,7 @@ function profilePage(pid){
    '<div class="pvhead"><div class="pvav"'+(p.photo?' data-act="viewimg" data-src="'+esc(p.photo)+'"':'')+'>'+avatar(p,'xxl')+'</div>'+
    '<h1 class="pvname">'+esc(p.name)+(p.ver?' '+VER:'')+(p.is_demo?' <span class="tag">ডেমো</span>':'')+'</h1>'+
    '<div class="meta">'+(p.age?bn(p.age)+' বছর · ':'')+esc(p.area||'')+' · '+(p.g==='m'?'ছেলে':'মেয়ে')+'</div></div>'+
-   '<div class="rbs"><button class="rb" data-act="openchat" data-id="'+cid(S.uid,pid)+'"><span class="rc on">'+IC.chat+'</span>চ্যাট</button>'+fb+
+   '<div class="rbs"><button class="rb" data-act="openchat" data-id="'+cid(S.uid,pid)+'"><span class="rc on">'+IC.chat+'</span>চ্যাট</button><button class="rb" data-act="pcall" data-k="audio" data-id="'+pid+'"><span class="rc on">'+IC.phone+'</span>কল</button><button class="rb" data-act="pcall" data-k="video" data-id="'+pid+'"><span class="rc on">'+IC.video+'</span>ভিডিও</button>'+fb+
    '<button class="rb" data-act="report" data-id="'+pid+'"><span class="rc">'+IC.more+'</span>রিপোর্ট</button><button class="rb" data-act="block" data-id="'+pid+'"><span class="rc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m6 18 12-12"/></svg></span>ব্লক</button></div>'+
    '<div class="pvsec">'+(p.bio?'<p class="pvbio">'+esc(p.bio)+'</p>':'')+'<div class="chips" style="gap:6px">'+(p.ints||[]).map(function(i){return '<span class="tag">'+esc(i)+'</span>'}).join('')+'</div></div>'+
    '<div class="pvsec"><h2 class="sh">ছবি</h2>'+(imgs.length?'<div class="pgrid">'+imgs.map(function(x){return '<button class="pt" data-act="viewimg" data-src="'+esc(x[1])+'" aria-label="'+x[0]+'"><img src="'+esc(x[1])+'" alt="'+x[0]+'" loading="lazy"></button>'}).join('')+'</div>':'<p class="note">এখনো কোনো ছবি নেই।</p>')+'</div></div>';
@@ -357,6 +357,7 @@ function frAct(pid,kind){
 function stopAll(){
   if(chChats){sb.removeChannel(chChats);chChats=null}
   if(chFr){sb.removeChannel(chFr);chFr=null}
+  if(chCalls){sb.removeChannel(chCalls);chCalls=null}
   if(msgCh){sb.removeChannel(msgCh);msgCh=null}
   S.msgsFor=null;
   Object.keys(sig).forEach(function(k){sb.removeChannel(sig[k])});sig={};
@@ -382,8 +383,9 @@ function loadMeta(){
 function enterApp(){
   stopAll();S.step='app';S.tab='find';S.open=null;
   chChats=sb.channel('chats-'+S.uid).on('postgres_changes',{event:'*',schema:'public',table:'chats'},chatsChanged).subscribe();
+  chCalls=sb.channel('calls-'+S.uid).on('postgres_changes',{event:'INSERT',schema:'public',table:'calls',filter:'callee=eq.'+S.uid},function(){checkRinging()}).subscribe();
   chFr=sb.channel('fr-'+S.uid).on('postgres_changes',{event:'*',schema:'public',table:'friend_requests'},function(){loadFriends()}).subscribe();
-  loadMeta();fetchChats();loadFound();loadAll();loadFriends();render();
+  loadMeta();fetchChats().then(checkRinging);loadFound();loadAll();loadFriends();render();if(window.Notification&&Notification.permission==='granted')pushOn(true);
 }
 function loadMe(){
   q(sb.from('profiles').select('*').eq('id',S.uid).maybeSingle()).then(function(r){
@@ -468,46 +470,30 @@ function doBlock(pid){
 
 /* ---------- ভিডিও কল (সংযোগের খবর Supabase Realtime দিয়ে) ---------- */
 var shownCalls={},offers={},earlyIce=[];
-var pc=null,localStream=null,callId=null,callChat=null,role=null,pendingIce=[],ringT=null;
-function iceServers(){var a=[{urls:'stun:stun.l.google.com:19302'}];if(CFG.turn&&CFG.turn.urls)a.push(CFG.turn);return a}
-function ensureSig(id){
-  if(sig[id])return;
-  var ch=sb.channel('sig-'+id,{config:{broadcast:{self:false}}});
-  ch.on('broadcast',{event:'sig'},function(m){onSig(id,m.payload)}).subscribe();
-  sig[id]=ch;
-}
-function sendSig(id,p){if(sig[id])sig[id].send({type:'broadcast',event:'sig',payload:p})}
-var callKind='video';
-function getMedia(kind){
-  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return Promise.reject({message:'ক্যামেরা চালাতে HTTPS ঠিকানা লাগে।'});
-  return navigator.mediaDevices.getUserMedia({video:kind!=='audio',audio:true}).then(function(s){localStream=s}).catch(function(){throw {message:kind==='audio'?'মাইকের অনুমতি দেওয়া হয়নি।':'ক্যামেরা বা মাইকের অনুমতি দেওয়া হয়নি।'}});
-}
-function showCallUI(text){
-  var d=document.getElementById('callui'),au2=callKind==='audio';
-  if(!d){d=document.createElement('div');d.id='callui';d.className='callui'+(au2?' audio':'');
-    var op=S.users[otherOf(callChat)]||unknownUser(otherOf(callChat));
-    d.innerHTML=(au2?'<div class="acenter">'+avatar(op,'xxl')+'<div class="aname">'+esc(op.name)+'</div></div><audio id="ra" autoplay playsinline></audio>':'<video id="rv" autoplay playsinline></video><video id="lv" autoplay muted playsinline></video>')+'<div class="ctext" id="ctext" role="status"></div><div class="cbtns"><button class="btn sm" data-act="mute">মাইক বন্ধ</button>'+(au2?'':'<button class="btn sm" data-act="cam">ক্যামেরা বন্ধ</button>')+'<button class="btn sm warn" style="background:#fff" data-act="hang">কল কাটুন</button></div>';
-    document.body.appendChild(d)}
-  var lv=document.getElementById('lv');if(lv)lv.srcObject=localStream;document.getElementById('ctext').textContent=text;
-}
+var accepting=0,tmr=null,ringA=null,ringV=null,ringTo=null;
+IC.spk='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9zM16.500 8.500a5 5 0 0 1 0 7M19 6a8.500 8.500 0 0 1 0 12"/></svg>';
+IC.min='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>';
+IC.share='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 14V8m-3 3 3-3 3 3M8 21h8"/></svg>';
+IC.hang=IC.phone.replace('<svg ','<svg style="transform:rotate(135deg)" ');
+function cpb(act,ic,lb,cls){return '<button class="cpb '+(cls||'')+'" data-act="'+act+'"><i>'+ic+'</i><span>'+lb+'</span></button>'}
 function setCallText(t){var e=document.getElementById('ctext');if(e)e.textContent=t}
 function makePC(chat){
   pc=new RTCPeerConnection({iceServers:iceServers()});
   pc.onicecandidate=function(e){if(e.candidate)sendSig(chat,{type:'ice',callId:callId,from:S.uid,c:e.candidate.toJSON()})};
-  pc.ontrack=function(e){var rv=document.getElementById(callKind==='audio'?'ra':'rv');if(rv&&rv.srcObject!==e.streams[0]){rv.srcObject=e.streams[0];setCallText('সংযুক্ত')}};
+  pc.ontrack=function(e){var rv=document.getElementById(callKind==='audio'?'ra':'rv');if(rv&&rv.srcObject!==e.streams[0]){rv.srcObject=e.streams[0];startTimer()}};
   pc.onconnectionstatechange=function(){if(pc&&pc.connectionState==='failed'){toast('সংযোগ হয়নি। দুজনের নেটওয়ার্ক আলাদা হলে TURN সার্ভার লাগতে পারে।');hangUp()}};
   localStream.getTracks().forEach(function(t){pc.addTrack(t,localStream)});
 }
 function addIce(c){if(pc&&pc.remoteDescription&&pc.remoteDescription.type)pc.addIceCandidate(new RTCIceCandidate(c)).catch(function(){});else pendingIce.push(c)}
 function flushIce(){var a=pendingIce;pendingIce=[];a.forEach(addIce)}
 function cleanupCall(){
-  clearTimeout(ringT);
+  clearTimeout(ringT);clearInterval(tmr);tmr=null;accepting=0;
   if(pc){try{pc.close()}catch(e){}pc=null}
   if(localStream){localStream.getTracks().forEach(function(t){t.stop()});localStream=null}
   var d=document.getElementById('callui');if(d)d.remove();
   callId=null;callChat=null;role=null;pendingIce=[];
 }
-function hangUp(){var c=callChat,i=callId;cleanupCall();if(c)sendSig(c,{type:'end',callId:i,from:S.uid})}
+function hangUp(){var c=callChat,i=callId;if(i&&role==='caller')sb.from('calls').update({status:'ended'}).eq('id',i).then(function(){});cleanupCall();if(c)sendSig(c,{type:'end',callId:i,from:S.uid})}
 function callErr(e){var c=callChat,i=callId;cleanupCall();if(c)sendSig(c,{type:'end',callId:i,from:S.uid});toast(serr(e))}
 function startCall(kind){
   var id=S.open;if(!id||pc)return;
@@ -517,19 +503,19 @@ function startCall(kind){
   getMedia(callKind).then(function(){
     role='caller';callId=String(Date.now());callChat=id;showCallUI('কল করা হচ্ছে…');makePC(id);
     return pc.createOffer();
-  }).then(function(o){return pc.setLocalDescription(o)}).then(function(){
+  }).then(function(o){return pc.setLocalDescription(o)}).then(waitIce).then(function(){
     ringT=setTimeout(function(){toast('কেউ ধরেননি');hangUp()},45000);
-    sendSig(id,{type:'offer',callId:callId,from:S.uid,kind:callKind,at:Date.now(),sdp:{type:pc.localDescription.type,sdp:pc.localDescription.sdp}});
+    sendSig(id,{type:'offer',callId:callId,from:S.uid,kind:callKind,at:Date.now(),sdp:{type:pc.localDescription.type,sdp:pc.localDescription.sdp}});saveCall(id);
   }).catch(callErr);
 }
 function acceptCall(id){
-  var o=offers[id];mclose();if(!o)return;
+  var o=offers[id];endRing();if(!o||accepting)return;accepting=1;sb.from('calls').update({status:'answered'}).eq('id',o.callId).then(function(){});
   callKind=o.kind==='audio'?'audio':'video';
   getMedia(callKind).then(function(){
     role='callee';callId=o.callId;callChat=id;showCallUI('সংযুক্ত হচ্ছে…');makePC(id);
     pendingIce=earlyIce.filter(function(x){return x.callId===o.callId}).map(function(x){return x.c});earlyIce=[];
     return pc.setRemoteDescription(o.sdp);
-  }).then(function(){flushIce();return pc.createAnswer()}).then(function(a){return pc.setLocalDescription(a)}).then(function(){
+  }).then(function(){flushIce();return pc.createAnswer()}).then(function(a){return pc.setLocalDescription(a)}).then(waitIce).then(function(){
     sendSig(id,{type:'answer',callId:callId,from:S.uid,sdp:{type:pc.localDescription.type,sdp:pc.localDescription.sdp}});
   }).catch(callErr);
 }
@@ -539,9 +525,7 @@ function onSig(id,p){
   if(p.type==='offer'){
     if(pc||Date.now()-p.at>60000||shownCalls[p.callId])return;
     shownCalls[p.callId]=1;offers[id]=p;
-    var u=S.users[otherOf(id)]||{name:'কেউ'};
-    modal('<h2 id="mt" style="font-size:22px">'+esc(u.name)+(p.kind==='audio'?' ভয়েস কল করছেন':' ভিডিও কল করছেন')+'</h2><div class="row" style="flex-wrap:wrap"><button class="btn" data-act="accept" data-id="'+id+'">ধরুন</button><button class="btn warn" data-act="decline" data-id="'+id+'">কাটুন</button></div>');
-    m.setAttribute('data-call',p.callId);
+    ringUI(id,p);
     return;
   }
   if(p.type==='ice'){if(p.callId===callId&&pc)addIce(p.c);else{earlyIce.push(p);if(earlyIce.length>60)earlyIce.shift()}return}
@@ -549,7 +533,7 @@ function onSig(id,p){
   if(p.type==='decline'&&callChat===id&&p.callId===callId){toast('কল ধরা হয়নি');cleanupCall();return}
   if(p.type==='end'){
     if(callChat===id&&p.callId===callId){toast('কল শেষ হয়েছে');cleanupCall()}
-    if(m.getAttribute('data-call')===p.callId)mclose();
+    var rg=document.getElementById('ringui');if(rg&&rg.getAttribute('data-call')===p.callId)endRing();
   }
 }
 
@@ -586,11 +570,22 @@ document.addEventListener('click',function(e){
   if(a==='rec-send'){stopRec(false);return}
   if(a==='play'){playVoice(t);return}
   if(a==='viewimg'){modal('<h2 id="mt" style="position:absolute;left:-9999px">ছবি</h2><img class="fullimg" src="'+esc(t.getAttribute('data-src'))+'" alt="পাঠানো ছবি"><button class="btn ghost" data-act="mcancel">বন্ধ করুন</button>');return}
+  if(a==='pushon'){pushOn();return}
+  if(a==='cmin'){var cu=document.getElementById('callui');if(cu)cu.classList.toggle('min');return}
+  if(a==='cmute'){if(localStream){var mo=localStream.getAudioTracks().some(function(x){return x.enabled});localStream.getAudioTracks().forEach(function(x){x.enabled=!mo});t.classList.toggle('sel',mo)}return}
+  if(a==='cvid'){var vt=localStream&&localStream.getVideoTracks();if(!vt||!vt.length){toast('ভিডিওতে যেতে কল কেটে ভিডিও কল করুন।');return}var vo=vt.some(function(x){return x.enabled});vt.forEach(function(x){x.enabled=!vo});t.classList.toggle('sel',vo);return}
+  if(a==='cspk'){var ra=document.getElementById('ra')||document.getElementById('rv');if(ra){ra.muted=!ra.muted;t.classList.toggle('sel',ra.muted)}return}
+  if(a==='cshare'){
+    var sdr=pc&&pc.getSenders().filter(function(s){return s.track&&s.track.kind==='video'})[0];
+    if(!sdr||!navigator.mediaDevices.getDisplayMedia){toast('এই ফোনের ব্রাউজারে স্ক্রিন শেয়ার চলে না।');return}
+    navigator.mediaDevices.getDisplayMedia({video:true}).then(function(ss){var tr=ss.getVideoTracks()[0],cam=sdr.track;sdr.replaceTrack(tr);tr.onended=function(){sdr.replaceTrack(cam)}}).catch(function(){});return}
+  if(a==='ringmsg'){var o2=offers[id];endRing();if(o2)sendSig(id,{type:'decline',callId:o2.callId,from:S.uid});S.open=id;S.tab='chats';render();return}
+  if(a==='pcall'){var chid=cid(S.uid,id);if(!S.chats[chid]){toast('আগে একটা মেসেজ পাঠান, তারপর কল করা যাবে।');return}S.pv=null;S.open=chid;S.tab='chats';render();startCall(t.getAttribute('data-k'));return}
   if(a==='hang'){hangUp();return}
   if(a==='mute'){if(localStream){var on=localStream.getAudioTracks().some(function(x){return x.enabled});localStream.getAudioTracks().forEach(function(x){x.enabled=!on});t.textContent=on?'মাইক চালু':'মাইক বন্ধ'}return}
   if(a==='cam'){if(localStream){var on2=localStream.getVideoTracks().some(function(x){return x.enabled});localStream.getVideoTracks().forEach(function(x){x.enabled=!on2});t.textContent=on2?'ক্যামেরা চালু':'ক্যামেরা বন্ধ'}return}
   if(a==='accept'){acceptCall(id);return}
-  if(a==='decline'){var o=offers[id];mclose();if(o)sendSig(id,{type:'decline',callId:o.callId,from:S.uid});return}
+  if(a==='decline'){var o=offers[id];endRing();if(o){sendSig(id,{type:'decline',callId:o.callId,from:S.uid});sb.from('calls').update({status:'declined'}).eq('id',o.callId).then(function(){})}return}
   if(a==='delacc'){modal('<h2 id="mt" style="font-size:22px">অ্যাকাউন্ট মুছে ফেলবেন?</h2><p>আপনার প্রোফাইল মুছে যাবে এবং আর ফিরে পাওয়া যাবে না।</p><div class="row" style="flex-wrap:wrap"><button class="btn warn" data-act="dodel">মুছে ফেলুন</button><button class="btn ghost" data-act="mcancel">বাতিল</button></div>');return}
   if(a==='dodel'){
     var u=S.uid;
@@ -660,6 +655,7 @@ if(!ready()){
   return;
 }
 sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseKey);
+if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){});navigator.serviceWorker.addEventListener('message',function(e){if(e.data&&e.data.type==='check-call')checkRinging()})}
 render();
 sb.auth.onAuthStateChange(function(ev,sess){
   setTimeout(function(){

@@ -253,6 +253,35 @@ body.inchat .wrap{padding:0}
 .callui .aname{font-size:26px;font-weight:700}
 
 .callui .btn{background:#fff;color:#1F1A24;border-color:#fff}
+
+/* ===== WhatsApp-স্টাইল কল স্ক্রিন ===== */
+.callui,.callui.audio{background:radial-gradient(circle,rgba(255,255,255,.045) 1.5px,transparent 2px) 0 0/44px 44px,#0b141a;color:#e9edef;align-items:center}
+.callui .ch{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;justify-content:center;padding:calc(14px + env(safe-area-inset-top,0px)) 70px 8px;z-index:2}
+.callui .cb0{position:absolute;left:14px;top:calc(12px + env(safe-area-inset-top,0px));width:46px;height:46px;border-radius:50%;border:0;background:rgba(40,48,52,.9);color:#fff;display:flex;align-items:center;justify-content:center;padding:0}
+.callui .cb0 svg{width:24px;height:24px}
+.callui .ct1{display:flex;flex-direction:column;align-items:center;line-height:1.3}
+.callui .ct1 b{font-size:20px}.callui .ct1 span{font-size:14px;color:#aebac1}
+.callui .cav{margin:auto 0;padding-bottom:150px}
+.callui .cav .av{width:270px;height:270px;border:0}
+.cpanel{position:absolute;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));border:1px solid #1f2c34;border-radius:44px 44px 36px 36px;background:rgba(17,27,33,.96);padding:26px 18px;display:grid;grid-template-columns:repeat(3,1fr);gap:22px 8px;z-index:2}
+.cpb{display:flex;flex-direction:column;align-items:center;gap:8px;border:0;background:none;color:#e9edef;font-size:15px;cursor:pointer}
+.cpb i{width:68px;height:68px;border-radius:50%;background:#1d272d;display:flex;align-items:center;justify-content:center}
+.cpb svg{width:28px;height:28px}
+.cpb.sel i{background:#e9edef;color:#111b21}.cpb.dim{opacity:.45}.cpb.end i{background:#e5173f;color:#fff}
+.callui.min{inset:0 0 auto 0;height:calc(62px + env(safe-area-inset-top,0px));background:#128c4a}
+.callui.min>:not(.ch){display:none}
+.callui.min .ch{position:static;padding:calc(8px + env(safe-area-inset-top,0px)) 70px 8px;width:100%}
+.callui.ring{justify-content:space-between;padding:calc(80px + env(safe-area-inset-top,0px)) 0 calc(44px + env(safe-area-inset-bottom,0px))}
+.rn{text-align:center}.rn b{font-size:38px;display:block;line-height:1.2}.rn span{color:#aebac1;font-size:18px}
+.callui.ring .cav{margin:0;padding:0}
+.ract{display:flex;justify-content:space-around;width:100%;padding:0 12px}
+.ra1{display:flex;flex-direction:column;align-items:center;gap:10px;color:#aebac1;font-size:15px;width:33%;text-align:center}
+.rbtn{width:72px;height:72px;border-radius:50%;border:0;color:#fff;display:flex;align-items:center;justify-content:center;touch-action:none;cursor:pointer;padding:0}
+.rbtn svg{width:30px;height:30px}.rbtn.red{background:#e5173f}.rbtn.grn{background:#1daa61;animation:bob 1.4s ease-in-out infinite}.rbtn.gry{background:#1d272d}
+@keyframes bob{50%{transform:translateY(-10px)}}
+.th .ibtn.plain[data-act="acall"],.th .ibtn.plain[data-act="call"]{background:var(--accent);color:var(--accent-ink);width:40px;height:40px}
+.th .ibtn.plain svg{width:20px;height:20px}
+@media (prefers-reduced-motion: reduce){.rbtn.grn{animation:none}}
 </style>
 </head>
 <body>

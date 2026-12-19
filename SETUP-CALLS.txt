@@ -1,0 +1,41 @@
+কল নোটিফিকেশন চালু করার গাইড (অ্যাপ বন্ধ থাকলেও কল আসবে)
+=========================================================
+
+ধাপ ১: ডেটাবেস
+  Supabase > SQL Editor > New query > update3.sql-এর পুরো লেখা বসিয়ে Run চাপুন।
+
+ধাপ ২: Edge Function
+  1. Supabase > Edge Functions > "Deploy a new function" > "Via Editor"।
+  2. নাম দিন: send-call-push
+  3. supabase/functions/send-call-push/index.ts ফাইলের পুরো লেখা বসিয়ে Deploy চাপুন।
+  4. Edge Functions > Secrets (বা Manage secrets) অংশে ৩টা secret যোগ করুন:
+       VAPID_PUBLIC_KEY   = config.js-এর vapidPublicKey-র মান
+       VAPID_PRIVATE_KEY  = আলাদা ফাইল VAPID-SECRET.txt থেকে
+       VAPID_SUBJECT      = mailto:আপনার-ইমেইল@example.com
+  (VAPID-SECRET.txt কখনো GitHub-এ তুলবেন না।)
+
+ধাপ ৩: GitHub-এ আপলোড
+  এই ফোল্ডারের index.html, app.js, config.js, sw.js, manifest.json
+  আগের ফাইল বদলে আপলোড করুন (Commit চাপুন)। কয়েক মিনিট পর সাইট খুলুন।
+
+ধাপ ৪: ফোনে (দুজনেরই করতে হবে)
+  1. Chrome-এ সাইট খুলুন, হোমে "চালু করুন" চেপে নোটিফিকেশন Allow করুন।
+  2. Chrome মেনু > "Add to Home screen" দিয়ে অ্যাপের মতো রাখুন।
+  3. Xiaomi/MIUI ফোনে অবশ্যই:
+     - Settings > Apps > Chrome > Autostart চালু
+     - Settings > Battery > Chrome > "No restrictions"
+     - Settings > Notifications > Chrome > Floating notifications ও Lock screen চালু
+     - Chrome-কে রিসেন্ট অ্যাপ থেকে লক (টেনে "lock") করে রাখুন
+  4. আইফোনে: iOS ১৬.৪+ লাগবে এবং আগে Add to Home Screen করে সেখান থেকে খুলতে হবে।
+
+কীভাবে কাজ করে
+  - অ্যাপ বন্ধ থাকলে: ফোনে কলারের ছবি ও নামসহ "কাটুন / ধরুন" নোটিফিকেশন আসবে।
+    "ধরুন" চাপলে অ্যাপ খুলে হোয়াটসঅ্যাপ-স্টাইল কল স্ক্রিন আসবে, সেখানে ওপরে টেনে বা চেপে ধরুন।
+  - অ্যাপ খোলা থাকলে: সরাসরি পূর্ণ স্ক্রিন কল স্ক্রিন, রিংটোন ও ভাইব্রেশনসহ।
+
+সীমাবদ্ধতা (সৎভাবে)
+  - ওয়েবসাইট/PWA হোয়াটসঅ্যাপের মতো লক স্ক্রিনের ওপর পূর্ণ স্ক্রিন কল দেখাতে পারে না। সেটা শুধু
+    আসল Android অ্যাপে (Capacitor/Android + FCM) সম্ভব। এখানে নোটিফিকেশনই সর্বোচ্চ।
+  - নোটিফিকেশনের "কাটুন" চাপলে কলার সঙ্গে সঙ্গে জানতে পারবে না, তার কল ৪৫ সেকেন্ড পর শেষ হবে।
+  - কলার ও রিসিভার একই সময়ে কলারের অ্যাপ খোলা থাকতে হবে (কলার অ্যাপ বন্ধ করলে কল কেটে যায়)।
+  - আলাদা নেটওয়ার্কে কল না লাগলে config.js-এ TURN সার্ভার দিন।

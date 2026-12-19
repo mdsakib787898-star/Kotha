@@ -1,6 +1,8 @@
 {
   "name": "কথা",
   "short_name": "কথা",
+  "id": "./index.html",
+  "scope": "./",
   "lang": "bn",
   "start_url": "./index.html",
   "display": "standalone",
